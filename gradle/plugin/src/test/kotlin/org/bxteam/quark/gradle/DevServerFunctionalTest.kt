@@ -77,6 +77,7 @@ class DevServerFunctionalTest {
                     version = "1.21.8"
                     ram(4, GB)
                     acceptEula()
+                    jvmArgs("-XX:+UseZGC")
                     plugins {
                         modrinth("worldedit", "7.3.12")
                         jenkins("https://ci.athion.net", "FastAsyncWorldEdit", Regex("Bukkit"))
@@ -159,6 +160,31 @@ class DevServerFunctionalTest {
         val output = runner("printType").build().output
 
         assertTrue(output.contains("platform=VELOCITY"), output)
+    }
+
+    @Test
+    fun `groovy dsl adds jvm args with the method and the property`() {
+        project(
+            """
+            quark {
+                platform 'paper'
+                devServer {
+                    version = '1.21.8'
+                    jvmArgs '-XX:+UseZGC', '-Dfoo=bar'
+                    jvmArgs.add('-Xms1G')
+                }
+            }
+            tasks.register('printJvmArgs') {
+                def args = tasks.named('runServer').flatMap { it.extraJvmArgs }
+                doLast { println "jvmArgs=" + args.get() }
+            }
+            """.trimIndent(),
+            groovy = true
+        )
+
+        val output = runner("printJvmArgs").build().output
+
+        assertTrue(output.contains("jvmArgs=[-XX:+UseZGC, -Dfoo=bar, -Xms1G]"), output)
     }
 
     @Test

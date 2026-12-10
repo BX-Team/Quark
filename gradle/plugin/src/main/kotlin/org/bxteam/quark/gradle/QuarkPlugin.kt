@@ -231,6 +231,7 @@ class QuarkPlugin : Plugin<Project> {
                 serverVersion.set(spec.version)
                 serverBuild.set(spec.build)
                 maxMemory.set(spec.maxMemory)
+                extraJvmArgs.set(spec.jvmArgs)
                 noGui.set(spec.noGui)
                 acceptEula.set(spec.acceptEula)
                 pluginSources.set(spec.pluginSources)

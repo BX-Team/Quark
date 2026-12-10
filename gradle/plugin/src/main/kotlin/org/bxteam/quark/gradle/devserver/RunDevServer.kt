@@ -50,6 +50,10 @@ abstract class RunDevServer : JavaExec() {
     @get:Input
     abstract val maxMemory: Property<String>
 
+    /** JVM arguments from the dev server entry, added after Quark's own. */
+    @get:Input
+    abstract val extraJvmArgs: ListProperty<String>
+
     /** Whether `--nogui` is passed. */
     @get:Input
     abstract val noGui: Property<Boolean>
@@ -112,6 +116,7 @@ abstract class RunDevServer : JavaExec() {
             jvmArgs("-DIReallyKnowWhatIAmDoingISwear")
         }
         jvmArgs("-Xmx${maxMemory.get()}", "-Dfile.encoding=UTF-8")
+        jvmArgs(extraJvmArgs.get())
         if (noGui.get() && MinecraftVersions.supportsNoGui(type, version)) {
             args("--nogui")
         }

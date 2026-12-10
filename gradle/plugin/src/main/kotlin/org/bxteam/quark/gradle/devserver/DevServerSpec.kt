@@ -21,6 +21,7 @@ import javax.inject.Inject
  *     version = "1.21.8"
  *     ram(4, GB)
  *     acceptEula()
+ *     jvmArgs("-XX:+UseZGC", "-Dpaper.playerconnection.keepalive=120")
  *     plugins {
  *         modrinth("worldedit", "7.3.12")
  *     }
@@ -47,6 +48,9 @@ abstract class DevServerSpec @Inject constructor(private val name: String) : Nam
 
     /** Maximum heap, e.g. `"2G"`. Defaults to 2 GB. */
     abstract val maxMemory: Property<String>
+
+    /** Extra JVM arguments, passed after Quark's own so they win over them (a `-Xmx` here beats [maxMemory]). */
+    abstract val jvmArgs: ListProperty<String>
 
     /** Whether the server GUI is disabled (Minecraft 1.15.2+). Defaults to `true`. */
     abstract val noGui: Property<Boolean>
@@ -76,6 +80,11 @@ abstract class DevServerSpec @Inject constructor(private val name: String) : Nam
     fun ram(amount: Int, unit: RamUnit) {
         require(amount > 0) { "RAM amount must be positive: $amount" }
         maxMemory.set("$amount${unit.flag}")
+    }
+
+    /** Adds JVM arguments, e.g. `jvmArgs("-XX:+UseZGC", "-Dfoo=bar")`. */
+    fun jvmArgs(vararg args: String) {
+        jvmArgs.addAll(*args)
     }
 
     /** Pins the server build, e.g. `build(196)`. */
