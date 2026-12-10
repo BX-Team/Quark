@@ -1,12 +1,8 @@
 <div align="center">
 
-<h1>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/branding/logo-dark.svg">
-  <img src=".github/branding/logo-light.svg" height="36" align="top" alt="">
-</picture>
-Quark
-</h1>
+<img src=".github/branding/logo-128.png" width="128" height="128" alt="Quark Logo" />
+
+# Quark
 
 Quark is a small framework for Minecraft plugin developers. Download Maven dependencies when the plugin starts instead of shading them, keep configs in annotated classes, check for updates and run a test server straight from Gradle. Every module is optional: a plugin ships only what it uses, relocated into its own package.
 
