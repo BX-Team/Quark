@@ -8,15 +8,18 @@ package org.bxteam.quark.gradle
  * `quark-platform-api`.
  *
  * @property adapterArtifactId the Quark adapter for this platform
- * @property defaultServerType the server dev servers run unless they set a type
+ * @property defaultServerType the server dev servers run unless they set a type; `null` for Fabric, whose mods run with Loom
  * @property serdesArtifactId the configuration serializers for this platform, added with [QuarkModule.CONFIG]
  */
-enum class ServerPlatform(val adapterArtifactId: String, val defaultServerType: ServerType, val serdesArtifactId: String? = null) {
+enum class ServerPlatform(val adapterArtifactId: String, val defaultServerType: ServerType?, val serdesArtifactId: String? = null) {
     PAPER("quark-paper", ServerType.PAPER, "quark-config-serdes-bukkit"),
     FOLIA("quark-paper", ServerType.FOLIA, "quark-config-serdes-bukkit"),
     BUKKIT("quark-bukkit", ServerType.SPIGOT, "quark-config-serdes-bukkit"),
     BUNGEE("quark-bungee", ServerType.BUNGEECORD),
-    VELOCITY("quark-velocity", ServerType.VELOCITY);
+    VELOCITY("quark-velocity", ServerType.VELOCITY),
+
+    /** Server-side Fabric mods: only the dependency loader, `FabricLibraryManager`. */
+    FABRIC("quark-fabric", null);
 
     companion object {
         /**

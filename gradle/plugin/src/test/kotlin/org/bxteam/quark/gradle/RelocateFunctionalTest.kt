@@ -81,7 +81,7 @@ class RelocateFunctionalTest {
                 }
                 group = 'com.example'
                 repositories {
-                    maven { url = uri('$testRepository') }
+                    exclusiveContent { forRepository { maven { url = uri('$testRepository') } }; filter { includeGroup('org.bxteam.quark') } }
                     maven { url = uri('repo') }
                 }
                 dependencies {
@@ -102,7 +102,7 @@ class RelocateFunctionalTest {
                 }
                 group = "com.example"
                 repositories {
-                    maven(uri("$testRepository"))
+                    exclusiveContent { forRepository { maven(uri("$testRepository")) }; filter { includeGroup("org.bxteam.quark") } }
                     maven(uri("repo"))
                 }
                 dependencies {

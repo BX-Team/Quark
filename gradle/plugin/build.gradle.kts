@@ -26,7 +26,7 @@ tasks.test {
     useJUnitPlatform()
     dependsOn(
         listOf(
-            "bom", "common", "platform-api", "dependency", "logger", "update", "bukkit", "bungee", "paper", "velocity",
+            "bom", "common", "platform-api", "dependency", "logger", "update", "bukkit", "bungee", "fabric", "paper", "velocity",
             "config", "config-yaml", "config-validator", "config-serdes-bukkit"
         )
             .map { ":quark-$it:publishMavenPublicationToBuildLocalRepository" }

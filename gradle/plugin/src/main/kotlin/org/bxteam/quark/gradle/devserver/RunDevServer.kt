@@ -139,10 +139,15 @@ abstract class RunDevServer : JavaExec() {
         }
     }
 
-    private fun resolveType(): ServerType = serverType.orNull
-        ?: platform.orNull?.defaultServerType
-        ?: throw GradleException(
+    private fun resolveType(): ServerType {
+        serverType.orNull?.let { return it }
+        platform.orNull?.defaultServerType?.let { return it }
+        if (platform.orNull == ServerPlatform.FABRIC) {
+            throw GradleException("Dev servers run plugins, not Fabric mods: run your mod with Loom's runServer and remove dev server '${serverName.get()}'")
+        }
+        throw GradleException(
             "Cannot tell which server dev server '${serverName.get()}' should run: set `quark { platform = ServerPlatform.PAPER }` " +
                 "or `type = ServerType.PAPER` on the dev server"
         )
+    }
 }

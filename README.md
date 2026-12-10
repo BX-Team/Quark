@@ -14,6 +14,7 @@ Quark is a small framework for Minecraft plugin developers. Download Maven depen
 ![bukkit](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/bukkit_vector.svg)
 ![velocity](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/velocity_vector.svg)
 ![bungeecord](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/bungeecord_vector.svg)
+![fabric](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/fabric_vector.svg)
 
 [![Chat on Discord](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/social/discord-plural_vector.svg)](https://discord.gg/qNyybSSPm5)
 [![Read the Docs](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/documentation/generic_vector.svg)](https://bxteam.org/docs/quark)
@@ -23,7 +24,7 @@ Quark is a small framework for Minecraft plugin developers. Download Maven depen
 
 ## ⚙️ Features
 
-- **📦 Runtime dependencies** — dependencies declared with `quark(...)` are downloaded, resolved transitively and loaded when the plugin starts, so the jar stays small.
+- **📦 Runtime dependencies** — dependencies declared with `quark(...)` are downloaded, resolved transitively and loaded when the plugin starts, so the jar stays small. Server-side Fabric mods get the same loader.
 - **🔀 Relocation** — Quark and your libraries are relocated into the plugin's package, in the shaded jar and at runtime. `relocate = true` on one dependency keeps the plugin on its own version even when the server ships another.
 - **📝 Configs** — plain classes with `@Comment`, `@Header` and versioned migrations, saved as YAML in field order, with validation through `@Min`, `@Max`, `@Pattern` and friends. Serializers for ItemStack, Location, Sound and Adventure components on Bukkit.
 - **🔔 Update checks** — Modrinth, Hangar, GitHub Releases, SpigotMC or any JSON endpoint, with a console and join notification.
@@ -110,6 +111,23 @@ public class PluginConfig extends QuarkConfig {
 | `CONFIG_VALIDATOR` | `quark-config-validator` |
 | `LOGGER` | `quark-logger` — SLF4J and Log4j adapters |
 | `UPDATE` | `quark-update` |
+
+### Fabric mods
+
+On Fabric Quark is only the dependency loader. Apply Loom, Shadow and Quark, set `platform = ServerPlatform.FABRIC` and declare dependencies with `quark(...)`; the Shadow jar then holds your mod and Quark, without Minecraft and Fabric Loader. Load the dependencies from a `preLaunch` entrypoint, before any class that uses them:
+
+```java
+public final class MyModPreLaunch implements PreLaunchEntrypoint {
+    @Override
+    public void onPreLaunch() {
+        new FabricLibraryManager("mymod").loadFromGradle();
+    }
+}
+```
+
+Libraries go to `config/mymod/libs`. Mixins cannot use downloaded libraries, and dev servers do not run mods: use Loom's `runServer`.
+
+Fabric Loader 0.14 and newer is supported. On Minecraft 26.1 and newer ship the `-all` jar; on older versions (Loom's `fabric-loom-remap`) Quark hands the Shadow jar to `remapJar`, so ship the remapped jar without a classifier.
 
 Everything else — isolated class loaders, update providers, multiple dev servers, migrations — is in the [documentation](https://bxteam.org/docs/quark).
 

@@ -17,6 +17,7 @@ dependencies {
         api(project(":quark-config-serdes-bukkit"))
         api(project(":quark-bukkit"))
         api(project(":quark-bungee"))
+        api(project(":quark-fabric"))
         api(project(":quark-paper"))
         api(project(":quark-velocity"))
     }

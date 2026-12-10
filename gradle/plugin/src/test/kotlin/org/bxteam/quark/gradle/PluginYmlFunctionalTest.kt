@@ -26,7 +26,7 @@ class PluginYmlFunctionalTest {
                 }
                 group = 'com.example'
                 version = '1.0.0'
-                repositories { maven { url = uri('$testRepository') } }
+                repositories { exclusiveContent { forRepository { maven { url = uri('$testRepository') } }; filter { includeGroup('org.bxteam.quark') } } }
                 $quarkBlock
                 """.trimIndent()
             )
@@ -44,7 +44,7 @@ class PluginYmlFunctionalTest {
                 group = "com.example"
                 version = "1.0.0"
                 description = "Says hello"
-                repositories { maven(uri("$testRepository")) }
+                repositories { exclusiveContent { forRepository { maven(uri("$testRepository")) }; filter { includeGroup("org.bxteam.quark") } } }
                 $quarkBlock
                 """.trimIndent()
             )

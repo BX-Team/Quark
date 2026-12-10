@@ -10,6 +10,9 @@ dependencyResolutionManagement {
         mavenCentral()
         maven("https://repo.papermc.io/repository/maven-public/")
         maven("https://hub.spigotmc.org/nexus/content/groups/public/")
+        maven("https://maven.fabricmc.net/") {
+            content { includeGroup("net.fabricmc") }
+        }
     }
 }
 
@@ -28,6 +31,7 @@ module("quark-gradle-plugin", "gradle/plugin")
 setOf(
     "bukkit",
     "bungee",
+    "fabric",
     "paper",
     "velocity"
 ).forEach {

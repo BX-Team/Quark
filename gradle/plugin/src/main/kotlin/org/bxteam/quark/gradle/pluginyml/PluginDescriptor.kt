@@ -88,6 +88,7 @@ internal data class PluginDescriptor(
             ServerPlatform.BUKKIT -> DescriptorFormat.BUKKIT
             ServerPlatform.BUNGEE -> DescriptorFormat.BUNGEE
             ServerPlatform.VELOCITY -> DescriptorFormat.VELOCITY
+            ServerPlatform.FABRIC -> fail("Fabric mods describe themselves in fabric.mod.json: write that file and remove pluginYml { }")
         }
         if (paperPlugin && format != DescriptorFormat.PAPER) {
             fail("paperPlugin() needs `quark { platform = ServerPlatform.PAPER }` or FOLIA, the platform is $platform")

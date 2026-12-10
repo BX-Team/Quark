@@ -14,6 +14,7 @@ import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.file.DuplicatesStrategy
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.TaskProvider
@@ -135,6 +136,9 @@ class QuarkPlugin : Plugin<Project> {
                 )
             }
             configureShadowJar(project, extension)
+            if (extension.platform.orNull == ServerPlatform.FABRIC) {
+                remapShadowJar(project)
+            }
 
             if (extension.pluginYml.enabled.get()) {
                 PLUGIN_YML_PLUGIN_IDS.firstOrNull { plugins.hasPlugin(it) }?.let {
@@ -268,6 +272,7 @@ class QuarkPlugin : Plugin<Project> {
     private fun configureShadowJar(project: Project, extension: QuarkExtension) {
         val relocations = extension.relocations.get()
         val quarkPackage = if (extension.relocateQuark.get()) extension.quarkPackage.get() else null
+        val fabric = extension.platform.orNull == ServerPlatform.FABRIC
 
         project.tasks.withType<ShadowJar>().configureEach {
             // relocated service descriptors (ServiceLoader providers of the platform adapters) must be renamed and merged;
@@ -281,6 +286,22 @@ class QuarkPlugin : Plugin<Project> {
                 relocate(SNAKEYAML_ENGINE_PACKAGE, "$quarkPackage.snakeyaml")
             }
             relocations.forEach { relocate(it.pattern, it.newPattern) }
+
+            if (fabric) {
+                // Loom puts Minecraft and Fabric on runtimeClasspath; includes add up, so users can whitelist more
+                dependencies { include(dependency("$QUARK_GROUP:.*:.*")) }
+            }
+        }
+    }
+
+    /** Loom on obfuscated Minecraft (before 26.1) remaps the plain jar, which has no Quark in it. */
+    private fun remapShadowJar(project: Project) {
+        if (REMAP_JAR_TASK !in project.tasks.names) return
+        val shadowJar = project.tasks.named(SHADOW_JAR_TASK, ShadowJar::class.java)
+        // Loom is not on the plugin's class path: RemapJarTask.inputFile is reached by name
+        project.tasks.named(REMAP_JAR_TASK) {
+            (property("inputFile") as RegularFileProperty).set(shadowJar.flatMap { it.archiveFile })
+            dependsOn(shadowJar)
         }
     }
 
@@ -300,7 +321,10 @@ class QuarkPlugin : Plugin<Project> {
     private companion object {
         const val CONFIGURATION_NAME = "quark"
         const val SHADOW_PLUGIN_ID = "com.gradleup.shadow"
+        const val SHADOW_JAR_TASK = "shadowJar"
+        const val REMAP_JAR_TASK = "remapJar"
         const val QUARK_PACKAGE = "org.bxteam.quark"
+        const val QUARK_GROUP = "org.bxteam.quark"
         const val SNAKEYAML_ENGINE_PACKAGE = "org.snakeyaml.engine"
         val PLUGIN_YML_PLUGIN_IDS = listOf("bukkit", "paper", "bungee", "nukkit")
             .flatMap { listOf("net.minecrell.plugin-yml.$it", "de.eldoria.plugin-yml.$it") }

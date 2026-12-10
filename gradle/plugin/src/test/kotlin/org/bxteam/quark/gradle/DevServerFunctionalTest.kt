@@ -28,7 +28,7 @@ class DevServerFunctionalTest {
                     id 'org.bxteam.quark'
                 }
                 group = 'com.example'
-                repositories { maven { url = uri('$testRepository') } }
+                repositories { exclusiveContent { forRepository { maven { url = uri('$testRepository') } }; filter { includeGroup('org.bxteam.quark') } } }
                 $quarkBlock
                 """.trimIndent()
             )
@@ -46,7 +46,7 @@ class DevServerFunctionalTest {
                     id("org.bxteam.quark")
                 }
                 group = "com.example"
-                repositories { maven(uri("$testRepository")) }
+                repositories { exclusiveContent { forRepository { maven(uri("$testRepository")) }; filter { includeGroup("org.bxteam.quark") } } }
                 $quarkBlock
                 """.trimIndent()
             )
@@ -215,7 +215,7 @@ class DevServerFunctionalTest {
                 id("org.bxteam.runserver")
             }
             group = "com.example"
-            repositories { maven(uri("$testRepository")) }
+            repositories { exclusiveContent { forRepository { maven(uri("$testRepository")) }; filter { includeGroup("org.bxteam.quark") } } }
             quark { devServer { version = "1.21.8"; type = org.bxteam.quark.gradle.ServerType.PAPER } }
             """.trimIndent()
         )
@@ -247,6 +247,61 @@ class DevServerFunctionalTest {
             setOf("quark-bom", "quark-paper", "quark-bukkit", "quark-platform-api", "quark-common", "quark-dependency", "quark-update"),
             runtimeQuarkModules()
         )
+    }
+
+    @Test
+    fun `fabric adds the dependency loader without the platform api`() {
+        project("quark { platform = ServerPlatform.FABRIC }")
+
+        assertEquals(setOf("quark-bom", "quark-fabric", "quark-dependency", "quark-logger", "quark-common"), runtimeQuarkModules())
+    }
+
+    @Test
+    fun `fabric shadow jar leaves the game out`() {
+        // stands in for Minecraft and Fabric Loader, which Loom puts on runtimeClasspath
+        val gameRepository = File(projectDir, "game-repo")
+        val gameDir = File(gameRepository, "com/acme/game/1.0").apply { mkdirs() }
+        java.util.zip.ZipOutputStream(File(gameDir, "game-1.0.jar").outputStream()).use {
+            it.putNextEntry(java.util.zip.ZipEntry("com/acme/game/Game.class"))
+            it.closeEntry()
+        }
+        File(gameDir, "game-1.0.pom").writeText(
+            "<project><modelVersion>4.0.0</modelVersion><groupId>com.acme</groupId><artifactId>game</artifactId><version>1.0</version></project>"
+        )
+        project(
+            """
+            quark { platform = ServerPlatform.FABRIC }
+            repositories { maven(uri("${gameRepository.toURI()}")) }
+            dependencies { implementation("com.acme:game:1.0") }
+            """.trimIndent()
+        )
+
+        runner("shadowJar", "--offline").build()
+
+        val jar = File(projectDir, "build/libs").listFiles()!!.single { it.name.endsWith("-all.jar") }
+        val entries = java.util.zip.ZipFile(jar).use { zip -> zip.entries().toList().map { it.name } }
+        assertFalse(entries.any { it.startsWith("com/acme/") }, entries.toString())
+        assertTrue(entries.contains("com/example/libs/quark/fabric/FabricLibraryManager.class"), entries.toString())
+    }
+
+    @Test
+    fun `fabric on obfuscated minecraft remaps the shadow jar`() {
+        project(
+            """
+            quark { platform = ServerPlatform.FABRIC }
+            // stands in for Loom's RemapJarTask, which Quark reaches by name
+            abstract class RemapJar : DefaultTask() {
+                @get:InputFile abstract val inputFile: RegularFileProperty
+                @TaskAction fun print() = println("remapping " + inputFile.get().asFile.name)
+            }
+            tasks.register<RemapJar>("remapJar")
+            """.trimIndent()
+        )
+
+        val result = runner("remapJar", "--offline").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":shadowJar")?.outcome, result.output)
+        assertTrue(result.output.contains("remapping sample-all.jar"), result.output)
     }
 
     @Test
