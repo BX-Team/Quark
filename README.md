@@ -39,7 +39,7 @@ import org.bxteam.quark.gradle.relocate
 plugins {
     java
     id("com.gradleup.shadow") version "9.1.0"
-    id("org.bxteam.quark") version "2.0.0"
+    id("org.bxteam.quark") version "2.1.0"
 }
 
 group = "com.example"
@@ -137,7 +137,7 @@ repositories {
 }
 
 dependencies {
-    implementation(platform("org.bxteam.quark:quark-bom:2.0.0"))
+    implementation(platform("org.bxteam.quark:quark-bom:2.1.0"))
     implementation("org.bxteam.quark:quark-paper")
     implementation("org.bxteam.quark:quark-config-yaml")
 }
@@ -156,7 +156,7 @@ dependencies {
         <dependency>
             <groupId>org.bxteam.quark</groupId>
             <artifactId>quark-bom</artifactId>
-            <version>2.0.0</version>
+            <version>2.1.0</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
