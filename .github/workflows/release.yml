@@ -1,80 +1,90 @@
-name: Publish Release
+name: Release
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      version:
-        description: Version to release (e.g. 2.0.0)
+      tag:
+        description: Existing tag to publish again and attach to its release (e.g. v2.1.0)
         required: true
         type: string
-      description:
-        description: "Optional summary for the top of the release notes. Use \\n for a line break."
-        required: false
-        default: ""
-        type: string
-      prerelease:
-        description: Mark the GitHub release as a pre-release
-        default: false
-        type: boolean
 
 permissions: {}
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   prepare:
-    name: Resolve the version
+    name: Resolve the release
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     outputs:
-      version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
-      previous: ${{ steps.resolve.outputs.previous }}
+      version: ${{ steps.resolve.outputs.version }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
     steps:
-      - name: Check out the repository
+      - name: Check out the tag
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
 
-      - name: Validate the version and find the previous tag
+      - name: Check that the tag and gradle.properties agree
         id: resolve
         env:
-          VERSION: ${{ inputs.version }}
-        shell: bash
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::'$VERSION' is not a semantic version"
+          version="${TAG#v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::'$TAG' is not a v<semver> tag"
             exit 1
           fi
-          case "$VERSION" in
+          case "$version" in
             *-SNAPSHOT)
               echo "::error::a release cannot be a -SNAPSHOT version"
               exit 1
               ;;
           esac
-          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
-            echo "::error::tag v$VERSION already exists"
+          if ! grep -qx "version=$version" gradle.properties; then
+            echo "::error::gradle.properties at $TAG does not carry version=$version; was it tagged off the release PR merge?"
             exit 1
           fi
+          prerelease=false
+          case "$version" in *-*) prerelease=true ;; esac
           {
-            echo "version=$VERSION"
-            echo "tag=v$VERSION"
-            echo "previous=$(git tag --list 'v*' --sort=-v:refname | head -n1)"
+            echo "tag=$TAG"
+            echo "version=$version"
+            echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
 
-  check:
-    name: Build and test
+      - name: Make sure the draft release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+          PRERELEASE: ${{ steps.resolve.outputs.prerelease }}
+        run: |
+          # The bot opens the draft before it pushes the tag; this covers a tag pushed by hand.
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --prerelease="$PRERELEASE" --title "Quark $VERSION" --notes ""
+          fi
+
+  maven:
+    name: Publish the libraries to repo.bxteam.org
+    needs: [prepare]
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - name: Check out the repository
+      - name: Check out the tag
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.prepare.outputs.tag }}
           persist-credentials: false
 
       - name: Validate the Gradle wrapper
@@ -89,64 +99,23 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build and run the tests
-        run: ./gradlew build --configuration-cache --stacktrace
+      - name: Publish the libraries
+        env:
+          REPO_USERNAME: ${{ secrets.REPO_USERNAME }}
+          REPO_PASSWORD: ${{ secrets.REPO_SECRET }}
+        run: ./gradlew publishAllPublicationsToQuarkRepository --stacktrace
 
-      - name: Check the artifact size budget
-        run: ./gradlew checkArtifactSize --configuration-cache
-
-  tag:
-    name: Tag the release
-    needs: [prepare, check]
+  plugin-portal:
+    name: Publish the Gradle plugin to the Plugin Portal
+    needs: [prepare, maven]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    outputs:
-      sha: ${{ steps.push.outputs.sha }}
+      contents: read
     steps:
-      - name: Check out the repository
+      - name: Check out the tag
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-          token: ${{ secrets.RELEASE_TOKEN }}
-
-      - name: Set the version in gradle.properties
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        shell: bash
-        run: |
-          sed -i 's/^version=.*/version='"$VERSION"'/' gradle.properties
-          grep -qx "version=$VERSION" gradle.properties
-
-      - name: Commit the bump and push the tag
-        id: push
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        shell: bash
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add gradle.properties
-          git commit -m "chore(release): bump version to $VERSION"
-          git tag -a "$TAG" -m "$VERSION"
-          git push origin HEAD:"${GITHUB_REF_NAME}"
-          git push origin "$TAG"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-  # One build feeds three destinations, so the publishes stay together in this job.
-  publish:
-    name: Publish the release
-    needs: [prepare, tag]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Check out the tagged commit
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.tag.outputs.sha }}
-          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.tag }}
           persist-credentials: false
 
       - name: Set up the JDK
@@ -158,79 +127,43 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Verify the version of the tagged commit
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        shell: bash
-        run: grep -qx "version=$VERSION" gradle.properties
-
-      - name: Publish the libraries to repo.bxteam.org
-        env:
-          REPO_USERNAME: ${{ secrets.REPO_USERNAME }}
-          REPO_PASSWORD: ${{ secrets.REPO_SECRET }}
-        run: ./gradlew publishAllPublicationsToQuarkRepository --stacktrace
-
-      - name: Publish the Gradle plugin to the Plugin Portal
+      - name: Publish the Gradle plugin
         env:
           GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
           GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
         run: ./gradlew :quark-gradle-plugin:publishPlugins --stacktrace
 
-      - name: Build the changelog
-        id: changelog
-        uses: mikepenz/release-changelog-builder-action@v6
-        with:
-          configuration: .github/changelog_configuration.json
-          mode: COMMIT
-          fromTag: ${{ needs.prepare.outputs.previous }}
-          toTag: ${{ needs.prepare.outputs.tag }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Compose the release body
-        env:
-          DESCRIPTION: ${{ inputs.description }}
-          CHANGELOG: ${{ steps.changelog.outputs.changelog }}
-        shell: bash
-        run: |
-          if [ -n "$(printf '%s' "$DESCRIPTION" | tr -d '[:space:]')" ]; then
-            {
-              echo '## 📑 Changelog'
-              echo
-              # %b so a '\n' typed into the dispatch field becomes a real line
-              # break — GitHub renders that input as a single-line box.
-              printf '%b\n' "$DESCRIPTION"
-              echo
-              printf '%s\n' "$CHANGELOG" | sed 's/^## /### /'
-            } >body.md
-          else
-            printf '%s\n' "$CHANGELOG" >body.md
-          fi
-
+  publish:
+    name: Publish the release
+    needs: [prepare, maven, plugin-portal]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: Publish the GitHub release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ needs.prepare.outputs.tag }}
-          name: Quark ${{ needs.prepare.outputs.version }}
-          body_path: body.md
-          prerelease: ${{ inputs.prerelease }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Write the result to the run summary
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
-          URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.tag }}
-        shell: bash
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body' > notes.md
+          if grep -qF '<!-- release:hold -->' notes.md; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease="$PRERELEASE"
+            echo "::notice::$TAG is held as a draft by /release draft; publish it on GitHub once it is checked."
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --draft=false \
+              --prerelease="$PRERELEASE" \
+              --latest="$([ "$PRERELEASE" = true ] && echo false || echo true)"
+          fi
           {
-            echo "## [$TAG]($URL)"
+            echo "## $TAG"
             echo
-            echo '| Target | Status |'
+            echo '| Target | Coordinates |'
             echo '| --- | --- |'
             echo "| repo.bxteam.org | \`org.bxteam.quark:*:$VERSION\` |"
             echo "| Gradle Plugin Portal | \`org.bxteam.quark\` $VERSION |"
-            echo "| GitHub release | $TAG |"
             echo
-            cat body.md
+            cat notes.md
           } >> "$GITHUB_STEP_SUMMARY"
