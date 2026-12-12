@@ -93,7 +93,7 @@ gradlePlugin {
             displayName = "Quark Plugin"
             description = "Runtime dependency manifest, relocations and Quark BOM for Minecraft server plugins"
             implementationClass = "org.bxteam.quark.gradle.QuarkPlugin"
-            tags = listOf("maven", "downloader", "runtime dependency", "minecraft", "bukkit", "spigot", "paper", "velocity")
+            tags = listOf("maven", "downloader", "runtime-dependency", "minecraft", "bukkit", "spigot", "paper", "velocity")
         }
         // run-server-plugin moved into Quark; 2.x of its id only applies org.bxteam.quark and points to the migration guide
         create("runServer") {
